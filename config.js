@@ -1,0 +1,1 @@
+window.VT_CONFIG = { SUPABASE_URL: "https://rfwikykjafzagqrqpudj.supabase.co", SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJmd2lreWtqYWZ6YWdxcnFwdWRqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0MjA0MzUsImV4cCI6MjExMDk5NjQzNX0.J6W5Vs3Qco6dWyo1tJEj-chMvpU6r8hU6Igg1xorKJo" };

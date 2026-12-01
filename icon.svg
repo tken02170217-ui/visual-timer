@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect x="0" y="0" width="512" height="512" rx="92" fill="#ffffff"/>
+  <!-- grey ring -->
+  <circle cx="256" cy="256" r="205" fill="none" stroke="#b0b6be" stroke-width="56"/>
+  <!-- red current segment (top, ~70 degrees) -->
+  <path d="M 256 51 A 205 205 0 0 1 449 186" fill="none" stroke="#e83c3c" stroke-width="56"/>
+  <!-- tick marks -->
+  <g stroke="#78808a" stroke-width="7" stroke-linecap="round">
+    <line x1="256" y1="86" x2="256" y2="112"/>
+    <line x1="426" y1="256" x2="400" y2="256"/>
+    <line x1="256" y1="426" x2="256" y2="400"/>
+    <line x1="86" y1="256" x2="112" y2="256"/>
+    <line x1="376" y1="136" x2="358" y2="154"/>
+    <line x1="376" y1="376" x2="358" y2="358"/>
+    <line x1="136" y1="376" x2="154" y2="358"/>
+    <line x1="136" y1="136" x2="154" y2="154"/>
+  </g>
+  <!-- clock hands -->
+  <line x1="256" y1="256" x2="176" y2="196" stroke="#333a42" stroke-width="23" stroke-linecap="round"/>
+  <line x1="256" y1="256" x2="368" y2="188" stroke="#333a42" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="256" cy="256" r="23" fill="#e83c3c"/>
+</svg>

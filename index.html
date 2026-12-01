@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>1日の予定ビジュアルタイマー</title>
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="タイマー">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script src="config.js"></script>
+<style>
+  :root{
+    --ink:#22262b; --muted:#8a919c; --line:#e7eaee; --bg:#ffffff;
+    --event:#3b82c4; --routine:#3aa981; --task:#e8913a; --red:#e83c3c;
+    --paper:#fffaf0; --grid:rgba(96,144,205,.28); --orange:#f39c3d;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+       color:var(--ink); background:var(--bg); max-width:560px; margin:0 auto;
+       padding:0 14px calc(20px + env(safe-area-inset-bottom));}
+  header{position:sticky; top:0; background:rgba(255,255,255,.96); z-index:20; padding-top:env(safe-area-inset-top)}
+  .datenav{display:flex; align-items:center; justify-content:space-between; padding:12px 2px 6px}
+  .datenav .dlabel{font-size:19px; font-weight:700; letter-spacing:.02em}
+  .datenav .dsub{font-size:12px; color:var(--muted); text-align:center}
+  .navbtn{border:1px solid var(--line); background:#fff; border-radius:999px; min-width:40px; height:36px;
+          font-size:17px; color:var(--ink); cursor:pointer; padding:0 10px}
+  .navbtn.small{font-size:12px; min-width:0}
+  .tabs{display:flex; gap:4px; background:#f1f3f5; border-radius:999px; padding:4px; margin:6px 0 12px}
+  .tabs button{flex:1; border:0; background:transparent; padding:8px 0; border-radius:999px;
+               font-size:14px; color:var(--muted); cursor:pointer; font-weight:600}
+  .tabs button.on{background:#fff; color:var(--ink); box-shadow:0 1px 4px rgba(0,0,0,.12)}
+  .empty{border:1.5px dashed var(--line); border-radius:16px; padding:34px 18px; text-align:center;
+         color:var(--muted); font-size:14px; line-height:1.7; margin-top:18px}
+  .toast{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(18px + env(safe-area-inset-bottom));
+         background:#22262b; color:#fff; font-size:13px; padding:10px 16px; border-radius:999px;
+         opacity:0; pointer-events:none; transition:opacity .25s; z-index:60; max-width:88vw; text-align:center}
+  .toast.show{opacity:.94}
+  /* start banner */
+  #banner{position:fixed; top:calc(10px + env(safe-area-inset-top)); left:50%; transform:translate(-50%,-140%);
+          background:var(--red); color:#fff; font-weight:700; font-size:16px; padding:13px 20px; border-radius:14px;
+          box-shadow:0 8px 24px rgba(232,60,60,.4); z-index:70; transition:transform .3s; max-width:92vw; text-align:center}
+  #banner.show{transform:translate(-50%,0)}
+  /* timer */
+  .ringwrap{position:relative; width:min(86vw,380px); margin:6px auto 0}
+  .ringwrap svg{width:100%; height:auto; display:block}
+  .clockcenter{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none}
+  .clockbig{font-size:56px; font-weight:800; letter-spacing:.01em; line-height:1; font-variant-numeric:tabular-nums}
+  .clockdate{font-size:12px; color:var(--muted); margin-top:6px}
+  .nowtask{text-align:center; margin-top:14px}
+  .nowtask .lbl{font-size:12px; color:var(--muted)}
+  .nowtask .ttl{font-size:20px; font-weight:700; margin-top:3px; line-height:1.35}
+  .nowtask .tm{font-size:13px; color:var(--muted); margin-top:3px; font-variant-numeric:tabular-nums}
+  .countdown{text-align:center; font-size:15px; margin-top:8px; font-variant-numeric:tabular-nums}
+  .countdown b{color:var(--red); font-size:19px}
+  .btnrow{display:flex; gap:12px; justify-content:center; margin-top:16px}
+  .bigbtn{border-radius:999px; padding:13px 30px; font-size:16px; font-weight:700; cursor:pointer; border:1.5px solid var(--line); background:#fff; color:var(--ink)}
+  .bigbtn.primary{background:var(--red); border-color:var(--red); color:#fff}
+  .bigbtn:disabled{opacity:.35}
+  .nextline{text-align:center; color:var(--muted); font-size:14px; margin-top:16px}
+  .nextline b{color:var(--ink)}
+  .notifyrow{text-align:center; margin-top:22px}
+  .linkbtn{border:0; background:none; color:var(--muted); font-size:12px; text-decoration:underline; cursor:pointer}
+  /* timeline / lists */
+  h2.sec{font-size:15px; margin:24px 0 10px; display:flex; align-items:center; gap:8px}
+  h2.sec::after{content:""; flex:1; height:1px; background:var(--line)}
+  .tl{list-style:none; margin:0; padding:0}
+  .tl li{display:flex; gap:11px; padding:10px 2px; border-bottom:1px solid var(--line); align-items:flex-start}
+  .tl .time{font-size:12px; color:var(--muted); width:86px; flex:none; font-variant-numeric:tabular-nums; padding-top:2px; line-height:1.5}
+  .dot{width:11px; height:11px; border-radius:50%; flex:none; margin-top:4px}
+  .tl .body{flex:1; min-width:0}
+  .tl .t{font-size:15px; font-weight:600; line-height:1.4}
+  .tl .m{font-size:12px; color:var(--muted); margin-top:2px; line-height:1.5}
+  .done-t{text-decoration:line-through; color:var(--muted)}
+  .chip{display:inline-block; font-size:10.5px; padding:1.5px 7px; border-radius:999px; background:#eef2f6; color:#5b6572; margin-right:5px; vertical-align:1px}
+  .chip.gtasks{background:#e8f3ec; color:#2e7d52}
+  .chip.notebook{background:#fdf0dc; color:#a86e14}
+  /* tasks */
+  .taskrow{display:flex; gap:10px; align-items:flex-start; padding:11px 2px; border-bottom:1px solid var(--line)}
+  .taskrow input[type=checkbox]{width:21px; height:21px; margin-top:1px; accent-color:var(--routine); flex:none}
+  .taskrow .body{flex:1; min-width:0}
+  .taskrow .t{font-size:15px; line-height:1.4}
+  .taskrow .m{font-size:12px; color:var(--muted); margin-top:2px}
+  .taskrow select{font-size:12px; padding:5px 6px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); flex:none; margin-top:1px}
+  .sugg{background:#fbfcfe; border:1px dashed #c9d6e4; border-radius:12px; padding:11px 13px; margin-bottom:9px}
+  .sugg .t{font-size:14px; font-weight:600}
+  .sugg .m{font-size:12px; color:var(--muted); margin-top:2px; line-height:1.55}
+  .addform{display:flex; gap:8px; margin-top:12px}
+  .addform input[type=text]{flex:1; min-width:0; border:1px solid var(--line); border-radius:10px; padding:11px 12px; font-size:14px}
+  .addform input[type=number]{width:76px; border:1px solid var(--line); border-radius:10px; padding:11px 8px; font-size:14px}
+  .addform button{border:0; background:var(--ink); color:#fff; border-radius:10px; padding:0 16px; font-size:14px; font-weight:700; cursor:pointer}
+  .copybtn{border:1px solid var(--line); background:#fff; border-radius:999px; padding:8px 16px; font-size:13px; cursor:pointer; font-weight:600}
+  .wb{list-style:none; margin:0; padding:0; font-size:14.5px; line-height:1.9}
+  /* notebook (手帳) */
+  .spread{display:flex; flex-direction:column; gap:18px}
+  @media (min-width:760px){ body{max-width:1060px} .spread{flex-direction:row} .spread>*{flex:1} }
+  .page{background:var(--paper); border:1.5px solid #eadfc6; border-left:7px solid var(--orange); border-radius:6px;
+        box-shadow:0 2px 10px rgba(120,90,20,.10); padding:12px 12px 16px; position:relative;
+        background-image:linear-gradient(var(--grid) 1px, transparent 1px),linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+        background-size:22px 22px; background-position:top left}
+  .page h3{margin:2px 0 10px; font-size:14px; letter-spacing:.06em}
+  .monthtabs{position:absolute; right:-9px; top:56px; display:flex; flex-direction:column; gap:5px}
+  .monthtabs span{writing-mode:vertical-rl; font-size:9.5px; background:#f6e3c2; color:#9a6a1c; border:1px solid #e8cf9e;
+                  border-radius:0 5px 5px 0; padding:6px 2.5px; letter-spacing:.12em}
+  .monthtabs span.cur{background:var(--orange); color:#fff; font-weight:700}
+  .weekgrid{display:grid; grid-template-columns:30px repeat(7,1fr); font-size:10px}
+  .weekgrid .wh{text-align:center; font-weight:700; padding:3px 0; color:#6b7280}
+  .weekgrid .wh.today{color:var(--red)}
+  .weekcol{position:relative; border-left:1px solid rgba(96,144,205,.25)}
+  .weekcol.today{background:rgba(232,60,60,.06)}
+  .wev{position:absolute; left:1.5px; right:1.5px; border-radius:4px; padding:2px 3px; font-size:9.5px; line-height:1.25;
+       color:#fff; overflow:hidden}
+  .timeaxis{position:relative}
+  .timeaxis span{position:absolute; right:3px; transform:translateY(-50%); color:#9aa1ab; font-size:9.5px}
+  .minical{margin-top:12px; font-size:10px; color:#6b7280}
+  .minical table{border-collapse:collapse; margin:0 auto}
+  .minical td,.minical th{width:19px; height:17px; text-align:center; padding:0}
+  .minical .td-today{background:var(--red); color:#fff; border-radius:50%; font-weight:700}
+  .minical .td-week{background:rgba(243,156,61,.25); border-radius:4px}
+  .todogrid{display:grid; grid-template-columns:1fr 1.35fr; grid-template-areas:"gakkai work" "private work"; gap:0}
+  .todogrid section{padding:2px 8px 10px; min-height:120px}
+  .todogrid section+section{border-left:1px dashed rgba(96,144,205,.4)}
+  .todo-gakkai{grid-area:gakkai} .todo-private{grid-area:private; border-top:1px dashed rgba(96,144,205,.4)}
+  .todo-work{grid-area:work}
+  .todogrid h4{margin:4px 0 7px; font-size:12.5px; color:#7a5b12; letter-spacing:.08em}
+  .nb-task{display:flex; gap:7px; align-items:flex-start; font-size:13px; line-height:1.45; padding:3.5px 0}
+  .nb-task input{width:16px; height:16px; margin-top:1px; accent-color:var(--routine); flex:none}
+  .nb-none{font-size:12px; color:#b3a888}
+  .rankai{margin-top:4px; padding:8px; border:1.5px dashed rgba(160,130,60,.45); border-radius:6px}
+  .rankai h4{margin:0 0 6px; font-size:12.5px; color:#7a5b12}
+  /* month */
+  .monthhead{display:flex; align-items:baseline; gap:14px; margin:8px 2px 12px}
+  .monthhead .bignum{font-size:64px; font-weight:800; line-height:1}
+  .monthhead .my{font-size:16px; font-weight:700; letter-spacing:.18em; color:var(--muted)}
+  .mgrid{display:grid; grid-template-columns:repeat(7,1fr); gap:3.5px}
+  .mgrid .mh{text-align:center; font-size:11px; font-weight:700; color:#6b7280; padding:3px 0}
+  .mcell{background:#fff; border:1px solid var(--line); border-radius:7px; min-height:86px; padding:4px 4.5px; overflow:hidden; cursor:pointer}
+  .mcell.off{opacity:.32; cursor:default}
+  .mcell.beige{background:#faf3e3}
+  .mcell .dnum{font-size:12.5px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; min-width:20px; height:20px}
+  .mcell .dnum.sun{color:#c0392b}
+  .mcell .dnum.today{background:var(--red); color:#fff; border-radius:50%}
+  .mcell .hol{font-size:9px; color:#c0392b; margin-left:2px}
+  .mcell .ev{font-size:9.5px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#3c4652}
+  .mcell .more{font-size:9px; color:var(--muted)}
+  .monthnav{display:flex; justify-content:space-between; align-items:center; margin:14px 0 4px}
+  .minis{display:flex; gap:16px; justify-content:center; margin-top:10px}
+  .foot{margin-top:26px; text-align:center}
+</style>
+</head>
+<body>
+<div id="banner"></div>
+<header>
+  <div class="datenav">
+    <button class="navbtn" id="prevDay" aria-label="前の日">‹</button>
+    <div>
+      <div class="dlabel" id="dateLabel">読み込み中</div>
+      <div class="dsub" id="dateSub"></div>
+    </div>
+    <div style="display:flex; gap:6px">
+      <button class="navbtn small" id="todayBtn">今日</button>
+      <button class="navbtn" id="nextDay" aria-label="次の日">›</button>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="summary">概要</button>
+    <button data-tab="timer" class="on">計測</button>
+    <button data-tab="tasks">タスク</button>
+    <button data-tab="notebook">手帳</button>
+    <button data-tab="month">月間</button>
+  </nav>
+</header>
+<main id="view"></main>
+<div class="toast" id="toast"></div>
+<script>
+"use strict";
+/* ============ config / supabase ============ */
+const CFG = window.VT_CONFIG || {};
+const SB = (CFG.SUPABASE_URL || "").replace(/\/$/, "");
+const ANON = CFG.SUPABASE_ANON_KEY || "";
+const configured = SB && ANON && !SB.includes("__");
+const sbHeaders = { "apikey": ANON, "Authorization": "Bearer " + ANON, "Content-Type": "application/json" };
+
+async function sbGet(path){
+  const r = await fetch(SB + "/rest/v1/" + path, { headers: sbHeaders });
+  if(!r.ok) throw new Error("supabase " + r.status);
+  return r.json();
+}
+async function sbPostOutbox(entry){
+  const r = await fetch(SB + "/rest/v1/vt_outbox", {
+    method: "POST",
+    headers: Object.assign({}, sbHeaders, { "Prefer": "return=minimal" }),
+    body: JSON.stringify(entry)
+  });
+  if(!r.ok) throw new Error("outbox " + r.status);
+}
+
+/* ============ state ============ */
+const state = {
+  date: ymd(new Date()),
+  tab: "timer",
+  monthCursor: null,           // 'YYYY-MM' shown in month tab
+  cache: { days:{}, weeks:{}, months:{} },   // key -> payload|null
+  raw:   { days:{}, weeks:{}, months:{} },   // key -> JSON string (change detection)
+  optDone: {},        // taskId -> bool        (optimistic)
+  optBlock: {},       // blockId -> 'done' | 'extended'
+  optExtendMin: {},   // blockId -> {from:'HH:MM', to:'HH:MM'}
+  optCat: {},         // taskId -> category|null
+  localAdded: [],     // optimistic notebook tasks {id,title,minutes,date}
+  outboxQueue: [],    // failed entries to retry
+  notified: {},       // date+blockId -> true
+  lastMinute: -1,
+  weekOffset: 0       // notebook tab week paging (0 = week of state.date)
+};
+state.monthCursor = state.date.slice(0,7);
+
+/* ============ date / time utils ============ */
+function pad(n){ return String(n).padStart(2,"0"); }
+function ymd(d){ return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()); }
+function parseDate(s){ const [y,m,dd] = s.split("-").map(Number); return new Date(y, m-1, dd); }
+function addDays(s, n){ const d = parseDate(s); d.setDate(d.getDate()+n); return ymd(d); }
+function todayStr(){ return ymd(new Date()); }
+function hmToMin(hm){ const [h,m] = hm.split(":").map(Number); return h*60+m; }
+function minToHm(min){ min = ((min % 1440) + 1440) % 1440; return pad(Math.floor(min/60)) + ":" + pad(min%60); }
+function mondayOf(s){ const d = parseDate(s); const dow = (d.getDay()+6)%7; d.setDate(d.getDate()-dow); return ymd(d); }
+const WD = ["日","月","火","水","木","金","土"];
+const EN_MONTHS = ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"];
+function dateLabel(s){ const d = parseDate(s); return (d.getMonth()+1) + "月" + d.getDate() + "日（" + WD[d.getDay()] + "）"; }
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function fmtDur(min){ if(min == null) return "時間未定"; if(min < 60) return min + "分"; const h = Math.floor(min/60), m = min%60; return m ? h + "時間" + m + "分" : h + "時間"; }
+function toast(msg){ const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove("show"), 2600); }
+
+/* ============ outbox ============ */
+async function outbox(entry){
+  entry.date = entry.date || state.date;
+  if(!configured){ toast("接続設定がまだのため送信できません"); return; }
+  try{ await sbPostOutbox(entry); }
+  catch(e){ state.outboxQueue.push(entry); toast("送信できませんでした　あとで自動で再送します"); }
+}
+async function retryOutbox(){
+  if(!state.outboxQueue.length || !configured) return;
+  const q = state.outboxQueue.splice(0, state.outboxQueue.length);
+  for(const e of q){ try{ await sbPostOutbox(e); }catch(err){ state.outboxQueue.push(e); } }
+}
+
+/* ============ data access ============ */
+async function fetchInto(kind, key, path){
+  if(!configured) return;
+  try{
+    const rows = await sbGet(path);
+    const payload = rows && rows.length ? rows[0].payload : null;
+    const raw = JSON.stringify(payload);
+    if(state.raw[kind][key] !== raw){
+      state.raw[kind][key] = raw;
+      state.cache[kind][key] = payload;
+      pruneOptimistic();
+      render();
+    }
+  }catch(e){ /* keep last good cache */ }
+}
+function refreshAll(){
+  const d = state.date, ws = mondayOf(addDays(d, state.weekOffset*7)), ym = state.monthCursor;
+  fetchInto("days", d, "vt_days?date=eq." + d + "&select=payload");
+  fetchInto("days", todayStr(), "vt_days?date=eq." + todayStr() + "&select=payload");
+  fetchInto("weeks", ws, "vt_weeks?week_start=eq." + ws + "&select=payload");
+  fetchInto("months", ym, "vt_months?month=eq." + ym + "&select=payload");
+  retryOutbox();
+}
+
+/* apply optimistic overlays to a day payload (returns shallow-adjusted copies) */
+function effBlock(b){
+  const st = state.optBlock[b.id];
+  let end = b.end, done = !!b.done;
+  if(st === "done") done = true;
+  if(st === "extended" && state.optExtendMin[b.id]) end = state.optExtendMin[b.id].to;
+  return Object.assign({}, b, { end, done });
+}
+function effTask(t){
+  let done = !!t.done, category = t.category;
+  if(state.optDone[t.id] !== undefined) done = state.optDone[t.id];
+  if(state.optCat[t.id] !== undefined) category = state.optCat[t.id];
+  return Object.assign({}, t, { done, category });
+}
+function effPool(day){
+  if(!day) return [];
+  const pool = (day.pool || []).map(effTask);
+  for(const la of state.localAdded){
+    if(la.date !== day.date) continue;
+    if(pool.some(p => p.source === "notebook" && p.title === la.title)) continue;
+    pool.push({ id: la.id, title: la.title, minutes: la.minutes, dueDate: null, project: "手帳",
+                source: "notebook", category: null, done: false, scheduled: null, overflow: true, pending: true });
+  }
+  return pool;
+}
+function pruneOptimistic(){
+  const day = state.cache.days[state.date];
+  if(day){
+    const serverTasks = {}; (day.pool||[]).forEach(t => serverTasks[t.id] = t);
+    for(const id of Object.keys(state.optDone)){
+      if(serverTasks[id] && !!serverTasks[id].done === state.optDone[id]) delete state.optDone[id];
+    }
+    for(const id of Object.keys(state.optCat)){
+      if(serverTasks[id] && (serverTasks[id].category || null) === state.optCat[id]) delete state.optCat[id];
+    }
+    const serverBlocks = {}; (day.blocks||[]).forEach(b => serverBlocks[b.id] = b);
+    for(const id of Object.keys(state.optBlock)){
+      const sb = serverBlocks[id]; if(!sb) continue;
+      if(state.optBlock[id] === "done" && sb.done) delete state.optBlock[id];
+      if(state.optBlock[id] === "extended" && state.optExtendMin[id] && hmToMin(sb.end) >= hmToMin(state.optExtendMin[id].to)){
+        delete state.optBlock[id]; delete state.optExtendMin[id];
+      }
+    }
+    state.localAdded = state.localAdded.filter(la =>
+      !(la.date === day.date && (day.pool||[]).some(p => p.source === "notebook" && p.title === la.title)));
+  }
+}
+
+/* ============ render dispatch ============ */
+const view = document.getElementById("view");
+function render(){
+  document.getElementById("dateLabel").textContent = dateLabel(state.date);
+  document.getElementById("dateSub").textContent = state.date === todayStr() ? "今日" : state.date;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === state.tab));
+  if(!configured){
+    view.innerHTML = '<div class="empty">接続設定（config.js）がまだ反映されていません<br>デプロイ時に Supabase の URL と anon キーが入ります</div>';
+    return;
+  }
+  if(state.tab === "timer") renderTimer();
+  else if(state.tab === "summary") renderSummary();
+  else if(state.tab === "tasks") renderTasks();
+  else if(state.tab === "notebook") renderNotebook();
+  else if(state.tab === "month") renderMonth();
+}
+function emptyDay(){ return '<div class="empty">この日のプランはまだ同期されていません<br>朝の自動編成のあとに表示されます</div>'; }
+function kindColor(k){ return k === "event" ? "var(--event)" : k === "routine" ? "var(--routine)" : "var(--task)"; }
+function kindColorHex(k){ return k === "event" ? "#3b82c4" : k === "routine" ? "#3aa981" : "#e8913a"; }
+function sourceChip(t){
+  if(t.source === "gtasks") return '<span class="chip gtasks">Google Tasks</span>';
+  if(t.source === "notebook") return '<span class="chip notebook">手帳</span>';
+  return '<span class="chip">' + esc(t.project || "プロジェクト") + '</span>';
+}
+
+/* ============ 計測 (timer) ============ */
+function rel(mins){ return ((mins - 360) % 1440 + 1440) % 1440; }
+function polar(cx, cy, r, deg){ const rad = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)]; }
+function arcPath(cx, cy, r, relStart, relEnd){
+  if(relEnd <= relStart) relEnd = relStart + 1;
+  const a0 = relStart / 1440 * 360, a1 = relEnd / 1440 * 360;
+  const p0 = polar(cx, cy, r, a0), p1 = polar(cx, cy, r, a1);
+  const large = (a1 - a0) > 180 ? 1 : 0;
+  return "M " + p0[0].toFixed(1) + " " + p0[1].toFixed(1) + " A " + r + " " + r + " 0 " + large + " 1 " + p1[0].toFixed(1) + " " + p1[1].toFixed(1);
+}
+function blockAt(blocks, nowRel){
+  return blocks.find(b => rel(hmToMin(b.start)) <= nowRel && nowRel < rel(hmToMin(b.end))) || null;
+}
+function renderTimer(){
+  const day = state.cache.days[state.date];
+  if(!day){ view.innerHTML = emptyDay(); return; }
+  const isToday = state.date === todayStr();
+  const now = new Date();
+  const nowRel = rel(now.getHours() * 60 + now.getMinutes());
+  const blocks = (day.blocks || []).map(effBlock).sort((a,b) => rel(hmToMin(a.start)) - rel(hmToMin(b.start)));
+  const cur = isToday ? blockAt(blocks, nowRel) : null;
+  state._currentBlockId = cur ? cur.id : null;
+  const CX = 170, CY = 170, R = 138;
+  let svg = '<svg viewBox="0 0 340 340" role="img" aria-label="1日の円形タイマー">';
+  svg += '<circle cx="' + CX + '" cy="' + CY + '" r="' + R + '" fill="none" stroke="#eef0f3" stroke-width="36"/>';
+  for(let h = 0; h < 24; h++){
+    const a = h / 24 * 360, p0 = polar(CX, CY, R - 26, a), p1 = polar(CX, CY, R - 33, a);
+    svg += '<line x1="' + p0[0].toFixed(1) + '" y1="' + p0[1].toFixed(1) + '" x2="' + p1[0].toFixed(1) + '" y2="' + p1[1].toFixed(1) + '" stroke="#c8ced6" stroke-width="2"/>';
+  }
+  for(const s of (day.suggestions || [])){
+    svg += '<path d="' + arcPath(CX, CY, R, rel(hmToMin(s.start)), rel(hmToMin(s.end))) + '" fill="none" stroke="#b9c6d4" stroke-width="36" stroke-dasharray="1.5 8" stroke-linecap="round" opacity="0.55"/>';
+  }
+  for(const b of blocks){
+    const rs = rel(hmToMin(b.start)), re = rel(hmToMin(b.end));
+    const past = isToday && re <= nowRel;
+    const isCur = cur && b.id === cur.id;
+    if(isCur) continue;
+    svg += '<path d="' + arcPath(CX, CY, R, rs, re) + '" fill="none" stroke="' + kindColorHex(b.kind) + '" stroke-width="36" opacity="' + ((past || b.done) ? 0.28 : 0.9) + '"/>';
+  }
+  if(cur){
+    svg += '<path d="' + arcPath(CX, CY, R, rel(hmToMin(cur.start)), rel(hmToMin(cur.end))) + '" fill="none" stroke="#e83c3c" stroke-width="43" opacity="0.95"/>';
+  }
+  if(isToday){
+    const a = nowRel / 1440 * 360;
+    const tip = polar(CX, CY, R - 30, a), dot = polar(CX, CY, R, a);
+    svg += '<line x1="' + CX + '" y1="' + CY + '" x2="' + tip[0].toFixed(1) + '" y2="' + tip[1].toFixed(1) + '" stroke="#22262b" stroke-width="3.5" stroke-linecap="round"/>';
+    svg += '<circle cx="' + dot[0].toFixed(1) + '" cy="' + dot[1].toFixed(1) + '" r="7.5" fill="#e83c3c" stroke="#fff" stroke-width="2.5"/>';
+  }
+  svg += "</svg>";
+  const clock = isToday ? pad(now.getHours()) + ":" + pad(now.getMinutes()) : (parseDate(state.date).getMonth()+1) + "/" + parseDate(state.date).getDate();
+  let html = '<div class="ringwrap">' + svg +
+    '<div class="clockcenter"><div class="clockbig" id="timerClock">' + clock + '</div>' +
+    '<div class="clockdate">' + esc(dateLabel(state.date)) + '</div></div></div>';
+  if(cur){
+    const remain = rel(hmToMin(cur.end)) - nowRel;
+    html += '<div class="nowtask"><div class="lbl">いまのタスク</div>' +
+      '<div class="ttl">' + esc(cur.title) + '</div>' +
+      '<div class="tm">' + esc(cur.start) + "〜" + esc(cur.end) + (cur.project ? "　" + esc(cur.project) : "") + '</div></div>' +
+      '<div class="countdown">あと <b>' + fmtDur(remain) + '</b></div>' +
+      '<div class="btnrow"><button class="bigbtn primary" id="btnDone">✓完了</button>' +
+      '<button class="bigbtn" id="btnExtend">延長</button></div>';
+  } else {
+    html += '<div class="nowtask"><div class="lbl">' + (isToday ? "いまのタスク" : "この日のタスク") + '</div>' +
+      '<div class="ttl">' + (isToday ? "予定の合間です" : esc(dateLabel(state.date))) + '</div></div>' +
+      '<div class="btnrow"><button class="bigbtn primary" disabled>✓完了</button><button class="bigbtn" disabled>延長</button></div>';
+  }
+  const next = blocks.filter(b => rel(hmToMin(b.start)) > nowRel && !b.done)
+                     .sort((a,b) => rel(hmToMin(a.start)) - rel(hmToMin(b.start)))[0];
+  if(isToday && next) html += '<div class="nextline">つぎは <b>' + esc(next.title) + '</b>（' + esc(next.start) + '〜）</div>';
+  else if(isToday) html += '<div class="nextline">今日の残りの予定はありません</div>';
+  html += '<div class="notifyrow"><button class="linkbtn" id="btnNotify">ブラウザ通知を許可する</button></div>';
+  view.innerHTML = html;
+  const bd = document.getElementById("btnDone"), be = document.getElementById("btnExtend"), bn = document.getElementById("btnNotify");
+  if(bd) bd.onclick = onDoneCurrent;
+  if(be) be.onclick = onExtendCurrent;
+  if(bn) bn.onclick = askNotifyPermission;
+}
+function currentBlock(){
+  const day = state.cache.days[state.date];
+  if(!day || !state._currentBlockId) return null;
+  return (day.blocks || []).map(effBlock).find(b => b.id === state._currentBlockId) || null;
+}
+async function onDoneCurrent(){
+  const b = currentBlock(); if(!b) return;
+  if(b.kind === "task"){
+    state.optBlock[b.id] = "done";
+    const t = (state.cache.days[state.date].pool || []).find(p => p.id === b.id);
+    if(t){ state.optDone[b.id] = true; outbox({ kind: "task_done", task_id: b.id, value: { done: true } }); }
+    else outbox({ kind: "event_state", event_id: b.id, value: { state: "done" } });
+  } else {
+    state.optBlock[b.id] = "done";
+    outbox({ kind: "event_state", event_id: b.id, value: { state: "done" } });
+  }
+  toast("完了にしました");
+  render();
+}
+async function onExtendCurrent(){
+  const b = currentBlock(); if(!b) return;
+  const newEnd = minToHm(hmToMin(b.end) + 30);
+  state.optBlock[b.id] = "extended";
+  state.optExtendMin[b.id] = { from: b.end, to: newEnd };
+  outbox({ kind: "event_state", event_id: b.id, value: { state: "extended", end: newEnd } });
+  toast("30分 延長しました（〜" + newEnd + "）");
+  render();
+}
+
+/* ============ 概要 (summary) ============ */
+function renderSummary(){
+  const day = state.cache.days[state.date];
+  if(!day){ view.innerHTML = emptyDay(); return; }
+  const blocks = (day.blocks || []).map(effBlock).sort((a,b) => rel(hmToMin(a.start)) - rel(hmToMin(b.start)));
+  let html = '<h2 class="sec">今日の流れ</h2><ul class="tl">';
+  for(const b of blocks){
+    html += '<li><div class="time">' + esc(b.start) + "<br>〜" + esc(b.end) + '</div>' +
+      '<div class="dot" style="background:' + kindColor(b.kind) + '"></div>' +
+      '<div class="body"><div class="t' + (b.done ? " done-t" : "") + '">' + esc(b.title) + '</div>' +
+      ((b.project || b.detail) ? '<div class="m">' + esc([b.project, b.detail].filter(Boolean).join("　")) + '</div>' : "") +
+      '</div></li>';
+  }
+  html += "</ul>";
+  const wb = day.writeback || { done: [], carry: [] };
+  html += '<h2 class="sec">手帳への書き戻し</h2><ul class="wb">';
+  for(const t of wb.done) html += "<li>☑ " + esc(t) + "</li>";
+  for(const t of wb.carry) html += "<li>☐ " + esc(t) + "</li>";
+  if(!wb.done.length && !wb.carry.length) html += '<li style="color:var(--muted); font-size:13px">まだ記録がありません</li>';
+  html += '</ul><div style="margin-top:12px"><button class="copybtn" id="btnCopyWb">書き戻し用テキストをコピー</button></div>';
+  view.innerHTML = html;
+  document.getElementById("btnCopyWb").onclick = async () => {
+    const lines = ["【手帳への書き戻し】" + dateLabel(state.date)];
+    wb.done.forEach(t => lines.push("☑ " + t));
+    wb.carry.forEach(t => lines.push("☐ " + t));
+    const text = lines.join("\n");
+    try{ await navigator.clipboard.writeText(text); toast("コピーしました"); }
+    catch(e){
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try{ document.execCommand("copy"); toast("コピーしました"); }catch(_){ toast("コピーできませんでした"); }
+      ta.remove();
+    }
+  };
+}
+
+/* ============ タスク (tasks) ============ */
+const CAT_OPTIONS = [["", "未分類"], ["gakkai", "学会"], ["private", "私生活"], ["work", "仕事"]];
+function taskRow(t, showSchedule){
+  const meta = [];
+  if(showSchedule && t.scheduled) meta.push(t.scheduled.start + "〜" + t.scheduled.end);
+  meta.push(fmtDur(t.minutes));
+  if(t.dueDate){ const d = parseDate(t.dueDate); meta.push("期限 " + (d.getMonth()+1) + "/" + d.getDate()); }
+  if(t.pending) meta.push("同期待ち");
+  const opts = CAT_OPTIONS.map(([v, l]) =>
+    '<option value="' + v + '"' + ((t.category || "") === v ? " selected" : "") + ">" + l + "</option>").join("");
+  return '<div class="taskrow"><input type="checkbox" data-task="' + esc(t.id) + '"' + (t.done ? " checked" : "") + '>' +
+    '<div class="body"><div class="t' + (t.done ? " done-t" : "") + '">' + esc(t.title) + '</div>' +
+    '<div class="m">' + sourceChip(t) + esc(meta.join("　")) + '</div></div>' +
+    '<select data-cat="' + esc(t.id) + '" aria-label="欄">' + opts + '</select></div>';
+}
+function bindTaskRows(root){
+  root.querySelectorAll("input[type=checkbox][data-task]").forEach(cb => {
+    cb.onchange = () => {
+      const id = cb.dataset.task, done = cb.checked;
+      state.optDone[id] = done;
+      outbox({ kind: "task_done", task_id: id, value: { done } });
+      render();
+    };
+  });
+  root.querySelectorAll("select[data-cat]").forEach(sel => {
+    sel.onchange = () => {
+      const id = sel.dataset.cat, category = sel.value || null;
+      state.optCat[id] = category;
+      outbox({ kind: "task_category", task_id: id, value: { category } });
+      toast("欄を移動しました");
+      render();
+    };
+  });
+}
+function renderTasks(){
+  const day = state.cache.days[state.date];
+  if(!day){ view.innerHTML = emptyDay(); return; }
+  const pool = effPool(day);
+  const scheduled = pool.filter(t => !t.done && t.scheduled && !t.overflow)
+                        .sort((a,b) => hmToMin(a.scheduled.start) - hmToMin(b.scheduled.start));
+  const rest = pool.filter(t => !t.done && !(t.scheduled && !t.overflow));
+  const done = pool.filter(t => t.done);
+  let html = "";
+  if(scheduled.length){ html += '<h2 class="sec">今日の予定に入っているタスク</h2>' + scheduled.map(t => taskRow(t, true)).join(""); }
+  if(rest.length){ html += '<h2 class="sec">タスクプール（今日は入らなかった分）</h2>' + rest.map(t => taskRow(t, true)).join(""); }
+  if(done.length){ html += '<h2 class="sec">完了済み</h2>' + done.map(t => taskRow(t, false)).join(""); }
+  if(!pool.length) html += '<div class="empty">プールにタスクはありません</div>';
+  const sug = day.suggestions || [];
+  if(sug.length){
+    html += '<h2 class="sec">空き時間の提案</h2>';
+    for(const s of sug){
+      html += '<div class="sugg"><div class="t">' + esc(s.start) + "〜" + esc(s.end) + "　" + esc(s.text) + '</div>' +
+              (s.reason ? '<div class="m">' + esc(s.reason) + '</div>' : "") + '</div>';
+    }
+  }
+  html += '<h2 class="sec">手帳から追加</h2>' +
+    '<div class="addform"><input type="text" id="nbTitle" placeholder="タスク名" maxlength="200">' +
+    '<input type="number" id="nbMin" placeholder="分" min="5" max="480">' +
+    '<button id="btnNbAdd">追加</button></div>' +
+    '<p style="font-size:12px; color:var(--muted); line-height:1.6">追加すると Muse 側で取り込まれ、プールと手帳の欄に反映されます</p>';
+  view.innerHTML = html;
+  bindTaskRows(view);
+  document.getElementById("btnNbAdd").onclick = () => {
+    const title = document.getElementById("nbTitle").value.trim();
+    const minRaw = document.getElementById("nbMin").value;
+    if(!title){ toast("タスク名を入れてください"); return; }
+    const minutes = minRaw ? Math.max(5, Math.min(480, parseInt(minRaw, 10) || 0)) || null : null;
+    state.localAdded.push({ id: "local-" + Date.now(), title, minutes, date: state.date });
+    outbox({ kind: "notebook_add", value: { title, minutes } });
+    toast("追加しました（同期待ち）");
+    render();
+  };
+}
+
+/* ============ 手帳 (notebook) ============ */
+function miniCal(year, month, opts){
+  opts = opts || {};
+  const first = new Date(year, month, 1);
+  const startDow = (first.getDay() + 6) % 7;
+  const daysIn = new Date(year, month + 1, 0).getDate();
+  let html = '<div class="minical"><table><tr><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th>土</th><th>日</th></tr><tr>';
+  let col = 0;
+  for(let i = 0; i < startDow; i++){ html += "<td></td>"; col++; }
+  for(let d = 1; d <= daysIn; d++){
+    const ds = year + "-" + pad(month + 1) + "-" + pad(d);
+    let cls = "";
+    if(ds === todayStr()) cls = "td-today";
+    else if(opts.weekStart && ds >= opts.weekStart && ds <= addDays(opts.weekStart, 6)) cls = "td-week";
+    html += '<td class="' + cls + '">' + d + "</td>";
+    col++; if(col % 7 === 0 && d < daysIn) html += "</tr><tr>";
+  }
+  html += "</tr></table></div>";
+  return html;
+}
+function monthTabsHtml(curMonth){
+  const names = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+  const cur = curMonth;
+  return '<div class="monthtabs">' + names.map((n, i) =>
+    '<span class="' + (i === cur ? "cur" : "") + '">' + n + "</span>").join("") + "</div>";
+}
+function renderNotebook(){
+  const ws = mondayOf(addDays(state.date, state.weekOffset * 7));
+  const week = state.cache.weeks[ws];
+  const day = state.cache.days[state.date];
+  const H0 = 7 * 60, H1 = 24 * 60, PX = 44; // 07:00-24:00, px per hour
+  const height = (H1 - H0) / 60 * PX;
+  let left = '<div class="page"><h3>週間バーティカル　' + esc(dateLabel(ws)) + "〜" + esc(dateLabel(addDays(ws, 6))) + "</h3>";
+  left += '<div style="display:flex; gap:6px; margin-bottom:8px"><button class="copybtn" id="wkPrev">‹ 前の週</button><button class="copybtn" id="wkNext">次の週 ›</button></div>';
+  if(!week){
+    left += '<div class="nb-none" style="padding:16px 4px">この週のプランはまだ同期されていません</div>';
+  } else {
+    let grid = '<div class="weekgrid"><div></div>';
+    for(let i = 0; i < 7; i++){
+      const ds = addDays(ws, i), d = parseDate(ds);
+      grid += '<div class="wh' + (ds === todayStr() ? " today" : "") + '">' + WD[d.getDay()] + " " + d.getDate() + "</div>";
+    }
+    grid += '<div class="timeaxis" style="height:' + height + 'px">';
+    for(let h = 7; h <= 24; h++) grid += '<span style="top:' + ((h * 60 - H0) / 60 * PX) + 'px">' + h + "</span>";
+    grid += "</div>";
+    for(let i = 0; i < 7; i++){
+      const ds = addDays(ws, i);
+      const evs = (week.days && week.days[ds]) || [];
+      grid += '<div class="weekcol' + (ds === todayStr() ? " today" : "") + '" style="height:' + height + 'px">';
+      for(const e of evs){
+        const top = Math.max(0, (hmToMin(e.start) - H0) / 60 * PX);
+        const hgt = Math.max(17, (hmToMin(e.end) - hmToMin(e.start)) / 60 * PX - 2);
+        if(hmToMin(e.start) >= H1) continue;
+        grid += '<div class="wev" style="top:' + top + 'px; height:' + hgt + 'px; background:' + kindColorHex(e.kind || "event") + '">' +
+                esc(e.start) + " " + esc(e.title) + "</div>";
+      }
+      grid += "</div>";
+    }
+    grid += "</div>";
+    left += grid;
+  }
+  const anchor = parseDate(ws);
+  left += miniCal(anchor.getFullYear(), anchor.getMonth(), { weekStart: ws });
+  left += monthTabsHtml(anchor.getMonth());
+  left += "</div>";
+  // right page: TODO sections from the week's pool (fallback: viewed day's pool)
+  const srcPool = week && week.pool ? week.pool.map(effTask) : (day ? effPool(day) : []);
+  const byCat = { gakkai: [], private: [], work: [], none: [] };
+  for(const t of srcPool) byCat[t.category || "none"].push(t);
+  const nbRow = t => '<label class="nb-task"><input type="checkbox" data-task="' + esc(t.id) + '"' + (t.done ? " checked" : "") + '>' +
+    '<span class="' + (t.done ? "done-t" : "") + '">' + esc(t.title) + "</span></label>";
+  const secBody = arr => arr.length ? arr.map(nbRow).join("") : '<div class="nb-none">なし</div>';
+  let right = '<div class="page"><h3>TODO</h3><div class="todogrid">' +
+    '<section class="todo-gakkai"><h4>学会活動</h4>' + secBody(byCat.gakkai) + "</section>" +
+    '<section class="todo-work"><h4>仕事</h4>' + secBody(byCat.work) + "</section>" +
+    '<section class="todo-private"><h4>私生活</h4>' + secBody(byCat.private) + "</section>" +
+    "</div>";
+  if(byCat.none.length) right += '<div class="rankai"><h4>欄外（未分類）</h4>' + byCat.none.map(nbRow).join("") + "</div>";
+  right += "</div>";
+  view.innerHTML = '<div class="spread">' + left + right + "</div>";
+  bindTaskRows(view);
+  document.getElementById("wkPrev").onclick = () => { state.weekOffset--; refreshAll(); render(); };
+  document.getElementById("wkNext").onclick = () => { state.weekOffset++; refreshAll(); render(); };
+}
+
+/* ============ 月間 (month) ============ */
+function renderMonth(){
+  const ym = state.monthCursor;
+  const [y, m] = ym.split("-").map(Number);
+  const month = state.cache.months[ym];
+  let html = '<div class="monthhead"><div class="bignum">' + m + '</div><div class="my">' + y + " " + EN_MONTHS[m - 1] + "</div></div>";
+  html += '<div class="monthnav"><button class="copybtn" id="moPrev">‹ 前月</button><button class="copybtn" id="moNext">翌月 ›</button></div>';
+  if(!month){
+    html += '<div class="empty">この月のプランはまだ同期されていません</div>';
+  } else {
+    const first = new Date(y, m - 1, 1);
+    const startDow = (first.getDay() + 6) % 7;
+    const daysIn = new Date(y, m, 0).getDate();
+    const prevDays = new Date(y, m - 1, 0).getDate();
+    html += '<div class="mgrid"><div class="mh">月</div><div class="mh">火</div><div class="mh">水</div><div class="mh">木</div><div class="mh">金</div><div class="mh">土</div><div class="mh" style="color:#c0392b">日</div>';
+    const cells = [];
+    for(let i = 0; i < startDow; i++) cells.push({ d: prevDays - startDow + 1 + i, off: true, ds: null });
+    for(let d = 1; d <= daysIn; d++) cells.push({ d, off: false, ds: ym + "-" + pad(d) });
+    while(cells.length % 7) cells.push({ d: cells.length - (startDow + daysIn) + 1, off: true, ds: null });
+    cells.forEach((c, idx) => {
+      const isSun = idx % 7 === 6;
+      const hol = c.ds && month.holidays ? month.holidays[c.ds] : null;
+      const evs = c.ds && month.days ? (month.days[c.ds] || []) : [];
+      const beige = !c.off && (isSun || hol);
+      html += '<div class="mcell' + (c.off ? " off" : "") + (beige ? " beige" : "") + '"' + (c.ds ? ' data-date="' + c.ds + '"' : "") + ">" +
+        '<span class="dnum' + (isSun || hol ? " sun" : "") + (c.ds === todayStr() ? " today" : "") + '">' + c.d + "</span>" +
+        (hol ? '<span class="hol">' + esc(hol) + "</span>" : "") +
+        evs.slice(0, 4).map(e => '<div class="ev">' + esc(e.start) + " " + esc(e.title) + "</div>").join("") +
+        (evs.length > 4 ? '<div class="more">ほか ' + (evs.length - 4) + " 件</div>" : "") +
+        "</div>";
+    });
+    html += "</div>";
+    const prev = new Date(y, m - 2, 1), next = new Date(y, m, 1);
+    html += '<div class="minis"><div><div style="text-align:center; font-size:11px; color:var(--muted)">' + (prev.getMonth() + 1) + "月</div>" +
+            miniCal(prev.getFullYear(), prev.getMonth(), {}) + "</div>" +
+            '<div><div style="text-align:center; font-size:11px; color:var(--muted)">' + (next.getMonth() + 1) + "月</div>" +
+            miniCal(next.getFullYear(), next.getMonth(), {}) + "</div></div>";
+  }
+  view.innerHTML = html;
+  const shift = delta => {
+    const d = new Date(y, m - 1 + delta, 1);
+    state.monthCursor = d.getFullYear() + "-" + pad(d.getMonth() + 1);
+    refreshAll(); render();
+  };
+  document.getElementById("moPrev").onclick = () => shift(-1);
+  document.getElementById("moNext").onclick = () => shift(1);
+  view.querySelectorAll(".mcell[data-date]").forEach(cell => {
+    cell.onclick = () => {
+      state.date = cell.dataset.date;
+      state.monthCursor = state.date.slice(0, 7);
+      state.weekOffset = 0;
+      state.tab = "timer";
+      refreshAll(); render();
+      if(!state.cache.days[state.date]) toast("この日のプランはまだ同期されていません");
+    };
+  });
+}
+
+/* ============ start notifications ============ */
+function askNotifyPermission(){
+  if(!("Notification" in window)){ toast("このブラウザは通知に対応していません"); return; }
+  Notification.requestPermission().then(p => {
+    toast(p === "granted" ? "ブラウザ通知：オン" : "ブラウザ通知は許可されませんでした");
+    render();
+  });
+}
+function fireStartNotification(b){
+  const banner = document.getElementById("banner");
+  banner.textContent = "🔔 " + b.start + " " + b.title + " 開始";
+  banner.classList.add("show");
+  clearTimeout(banner._h);
+  banner._h = setTimeout(() => banner.classList.remove("show"), 12000);
+  if(navigator.vibrate) { try{ navigator.vibrate(200); }catch(e){} }
+  if("Notification" in window && Notification.permission === "granted"){
+    try{ new Notification("🔔 " + b.start + " " + b.title + " 開始", { icon: "icon-192.png", tag: "vt-" + b.id }); }catch(e){}
+  }
+}
+function checkStartNotifications(){
+  const t = todayStr();
+  const day = state.cache.days[t];
+  if(!day) return;
+  const now = new Date();
+  for(const raw of (day.blocks || [])){
+    const b = effBlock(raw);
+    if(b.done) continue;
+    const key = t + ":" + b.id;
+    if(state.notified[key]) continue;
+    const startMin = hmToMin(b.start);
+    const base = startMin < 360 ? parseDate(addDays(t, 1)) : parseDate(t);
+    base.setHours(Math.floor(startMin / 60), startMin % 60, 0, 0);
+    const diff = now - base;
+    if(diff >= 0 && diff <= 60000){
+      state.notified[key] = true;
+      fireStartNotification(b);
+    } else if(diff > 60000){
+      state.notified[key] = true; // long past: never fire late
+    }
+  }
+}
+
+/* ============ wiring / loops ============ */
+document.querySelectorAll("#tabs button").forEach(btn => {
+  btn.onclick = () => { state.tab = btn.dataset.tab; render(); };
+});
+document.getElementById("prevDay").onclick = () => { state.date = addDays(state.date, -1); state.monthCursor = state.date.slice(0,7); state.weekOffset = 0; refreshAll(); render(); };
+document.getElementById("nextDay").onclick = () => { state.date = addDays(state.date, 1); state.monthCursor = state.date.slice(0,7); state.weekOffset = 0; refreshAll(); render(); };
+document.getElementById("todayBtn").onclick = () => { state.date = todayStr(); state.monthCursor = state.date.slice(0,7); state.weekOffset = 0; refreshAll(); render(); };
+
+setInterval(() => {
+  const now = new Date();
+  if(state.date === todayStr() && now.getMinutes() !== state.lastMinute){
+    state.lastMinute = now.getMinutes();
+    if(state.tab === "timer") render();
+  }
+  checkStartNotifications();
+}, 1000);
+setInterval(refreshAll, 60000);
+document.addEventListener("visibilitychange", () => { if(!document.hidden) refreshAll(); });
+
+refreshAll();
+render();
+</script>
+</body>
+</html>
