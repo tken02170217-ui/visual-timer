@@ -202,7 +202,7 @@ async function sbPostOutbox(entry){
 
 /* ============ state ============ */
 const state = {
-  date: ymd(new Date()),
+  date: todayStr(),
   tab: "timer",
   monthCursor: null,           // 'YYYY-MM' shown in month tab
   cache: { days:{}, weeks:{}, months:{} },   // key -> payload|null
@@ -224,7 +224,8 @@ function pad(n){ return String(n).padStart(2,"0"); }
 function ymd(d){ return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()); }
 function parseDate(s){ const [y,m,dd] = s.split("-").map(Number); return new Date(y, m-1, dd); }
 function addDays(s, n){ const d = parseDate(s); d.setDate(d.getDate()+n); return ymd(d); }
-function todayStr(){ return ymd(new Date()); }
+function nowJST(){ const n = new Date(); return new Date(n.getTime() + (n.getTimezoneOffset() + 540) * 60000); }
+function todayStr(){ return ymd(nowJST()); }
 function hmToMin(hm){ const [h,m] = hm.split(":").map(Number); return h*60+m; }
 function minToHm(min){ min = ((min % 1440) + 1440) % 1440; return pad(Math.floor(min/60)) + ":" + pad(min%60); }
 function mondayOf(s){ const d = parseDate(s); const dow = (d.getDay()+6)%7; d.setDate(d.getDate()-dow); return ymd(d); }
@@ -362,7 +363,7 @@ function renderTimer(){
   const day = state.cache.days[state.date];
   if(!day){ view.innerHTML = emptyDay(); return; }
   const isToday = state.date === todayStr();
-  const now = new Date();
+  const now = nowJST();
   const nowRel = rel(now.getHours() * 60 + now.getMinutes());
   const blocks = (day.blocks || []).map(effBlock).sort((a,b) => rel(hmToMin(a.start)) - rel(hmToMin(b.start)));
   const cur = isToday ? blockAt(blocks, nowRel) : null;
@@ -727,7 +728,7 @@ function checkStartNotifications(){
   const t = todayStr();
   const day = state.cache.days[t];
   if(!day) return;
-  const now = new Date();
+  const now = nowJST();
   for(const raw of (day.blocks || [])){
     const b = effBlock(raw);
     if(b.done) continue;
@@ -755,7 +756,7 @@ document.getElementById("nextDay").onclick = () => { state.date = addDays(state.
 document.getElementById("todayBtn").onclick = () => { state.date = todayStr(); state.monthCursor = state.date.slice(0,7); state.weekOffset = 0; refreshAll(); render(); };
 
 setInterval(() => {
-  const now = new Date();
+  const now = nowJST();
   if(state.date === todayStr() && now.getMinutes() !== state.lastMinute){
     state.lastMinute = now.getMinutes();
     if(state.tab === "timer") render();
